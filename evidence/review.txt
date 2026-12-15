@@ -1,0 +1,6 @@
+Regression: node --test --test-name-pattern="latest review" test/store.test.mjs
+Before: failed, a.reflect is not a function.
+After: npm run check passed 14/14 including the original failure and six-process race.
+In an isolated installed copy, a Stop event followed by a separate CLI review
+marked the corrected note, not the retired value. Deleting a note also removed
+the stored review reference. The review does not copy conversations.

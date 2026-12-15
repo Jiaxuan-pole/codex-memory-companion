@@ -101,6 +101,25 @@ test("reset reopens recall without losing turns; sweep expires only inactive ses
   assert.deepEqual(another.list(), [note]);
 });
 
+test("the latest review includes only this project's claimed notes and never resurrects stale text", t => {
+  const { open } = sandbox(t);
+  const a = open("a"), b = open("b");
+  const port = a.save(fact, "user");
+  const policy = a.save({ text: "Remember code review", kind: "rule", scope: "global" }, "user");
+  a.save({ text: "Unrelated release", kind: "fact", scope: "project" }, "manual");
+  a.claim("one", port.id);
+  a.claim("one", policy.id);
+  a.reflect("one");
+  assert.deepEqual(open("a").highlights(), [policy.id, port.id]);
+  assert.deepEqual(b.highlights(), []);
+  a.reflect("idle");
+  assert.deepEqual(a.highlights(), [policy.id, port.id]);
+  a.save({ ...fact, text: "port = 9000" }, "user");
+  assert.deepEqual(a.highlights(), [policy.id]);
+  assert.equal(b.forget(policy.id), true);
+  assert.deepEqual(a.highlights(), []);
+});
+
 test("concurrent processes keep all writes, count every turn and deliver one hint", async t => {
   const { home, open } = sandbox(t);
   const module = new URL("../plugins/memory-companion/dist/store.js", import.meta.url);

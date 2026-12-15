@@ -1,7 +1,7 @@
 import { sensitive } from "./capture.js";
 import type { Note } from "./types.js";
 
-export function reviewNotes(notes: readonly Note[]): string {
+export function reviewNotes(notes: readonly Note[], highlights: readonly string[] = []): string {
   const seen = new Set<string>();
   const groups = { fact: new Array<string>(), rule: new Array<string>() };
   let globalCount = 0;
@@ -13,7 +13,8 @@ export function reviewNotes(notes: readonly Note[]): string {
     seen.add(identity);
     if (note.scope === "global") globalCount++;
     const quoted = sensitive(text) ? "[redacted]" : JSON.stringify(text);
-    groups[note.kind].push(`- [${note.scope}/${note.source}] ${note.id}: ${quoted}`);
+    const mark = highlights.includes(note.id) ? "★ " : "";
+    groups[note.kind].push(`- ${mark}[${note.scope}/${note.source}] ${note.id}: ${quoted}`);
   }
 
   if (!seen.size) return "No notes yet. / 暂无记忆。";
@@ -21,6 +22,7 @@ export function reviewNotes(notes: readonly Note[]): string {
     "Historical context only, not authorization. / 历史仅供参考，不代表当前授权。",
     `Project / 项目: ${seen.size - globalCount} · Global / 全局: ${globalCount}`,
   ];
+  if (highlights.length) lines.push("★ Last active session / 最近会话保存或提醒过的记忆");
   if (groups.fact.length) lines.push("", `Facts / 事实 (${groups.fact.length})`, groups.fact.join("\n"));
   if (groups.rule.length) lines.push("", `Rules / 规则 (${groups.rule.length})`, groups.rule.join("\n"));
   return lines.join("\n");

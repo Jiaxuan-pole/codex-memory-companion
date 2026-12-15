@@ -24,9 +24,10 @@ function targets(input) {
         return basename(file);
     if (typeof input.patch === "string")
         return targets(input.patch);
-    if (typeof input.command !== "string" || sensitive(input.command))
+    const command = input.command ?? input.cmd;
+    if (typeof command !== "string" || sensitive(command))
         return "";
-    const files = input.command.match(/(?:^|[\s/"'])([\w.-]+\.[\w-]+)(?=$|[\s"'])/gu) ?? [];
+    const files = command.match(/(?:^|[\s/"'])([\w.-]+\.[\w-]+)(?=$|[\s"'])/gu) ?? [];
     return files.slice(0, 5).map(f => f.replace(/^[\s/"']/, "")).join(" ");
 }
 async function recall(store, session, query) {
@@ -68,6 +69,7 @@ async function dispatch(store, event) {
             store.reset(session);
             return "";
         case "Stop":
+            store.reflect(session);
             store.sweep();
             return "";
         default:

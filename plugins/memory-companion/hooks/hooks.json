@@ -24,7 +24,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "^(Bash|apply_patch|Edit|Write|Read)$",
+        "matcher": "^(Bash|exec_command|apply_patch|Edit|Write|Read)$",
         "hooks": [{
           "type": "command",
           "command": "node --disable-warning=ExperimentalWarning \"$PLUGIN_ROOT/dist/hook.js\"",

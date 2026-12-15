@@ -7,7 +7,7 @@ export function runCommand(store, args) {
         case "list":
             return JSON.stringify(store.list().filter(n => !sensitive(n.text)), null, 2);
         case "review":
-            return reviewNotes(store.list());
+            return reviewNotes(store.list(), store.highlights());
         case "ask": {
             const query = words.join(" ").trim();
             if (!query || sensitive(query))

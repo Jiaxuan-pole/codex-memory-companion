@@ -32,8 +32,9 @@ function targets(input: unknown): string {
   const file = input.file_path ?? input.path;
   if (typeof file === "string") return basename(file);
   if (typeof input.patch === "string") return targets(input.patch);
-  if (typeof input.command !== "string" || sensitive(input.command)) return "";
-  const files = input.command.match(/(?:^|[\s/"'])([\w.-]+\.[\w-]+)(?=$|[\s"'])/gu) ?? [];
+  const command = input.command ?? input.cmd;
+  if (typeof command !== "string" || sensitive(command)) return "";
+  const files = command.match(/(?:^|[\s/"'])([\w.-]+\.[\w-]+)(?=$|[\s"'])/gu) ?? [];
   return files.slice(0, 5).map(f => f.replace(/^[\s/"']/, "")).join(" ");
 }
 
@@ -73,6 +74,7 @@ async function dispatch(store: Store, event: Event): Promise<string> {
       store.reset(session);
       return "";
     case "Stop":
+      store.reflect(session);
       store.sweep();
       return "";
     default:

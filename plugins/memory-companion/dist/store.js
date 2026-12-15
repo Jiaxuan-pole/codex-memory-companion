@@ -43,6 +43,11 @@ export class Store {
           note TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
           PRIMARY KEY(session, note)
         ) STRICT;
+        CREATE TABLE IF NOT EXISTS highlights (
+          project TEXT NOT NULL,
+          note TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+          PRIMARY KEY(project, note)
+        ) STRICT;
         COMMIT;
       `);
         }
@@ -131,6 +136,28 @@ export class Store {
     }
     sweep() {
         this.#db.prepare("DELETE FROM sessions WHERE touched < ?").run(Date.now() - sessionLifetime);
+    }
+    // Keep references, not a second copy of potentially superseded facts.
+    reflect(session) {
+        this.#write(() => {
+            const claimed = this.#db.prepare("SELECT note FROM claims WHERE session = ? ORDER BY rowid DESC LIMIT 6").all(this.#session(session));
+            if (!claimed.length)
+                return;
+            this.#db.prepare("DELETE FROM highlights WHERE project = ?").run(this.#project);
+            const add = this.#db.prepare("INSERT INTO highlights(project, note) VALUES (?, ?)");
+            for (const { note } of claimed) {
+                if (typeof note !== "string")
+                    throw new TypeError("Invalid note reference");
+                add.run(this.#project, note);
+            }
+        });
+    }
+    highlights() {
+        return this.#db.prepare("SELECT note FROM highlights WHERE project = ? ORDER BY rowid").all(this.#project).map(({ note }) => {
+            if (typeof note !== "string")
+                throw new TypeError("Invalid note reference");
+            return note;
+        });
     }
     close() {
         this.#db.close();
