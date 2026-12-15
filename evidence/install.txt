@@ -1,0 +1,7 @@
+macOS arm64 · Codex CLI 0.173.0 · Node 26.0.0
+qa/accept.sh install · exit 0
+PASS install: memory-companion@companion 0.1.0 cached modules match source distribution
+PASS reinstall: one enabled entry, data retained
+PASS uninstall + fresh install: exact note and unrelated config retained
+CLEAN: isolated profile and workspaces removed
+This checks Codex's local marketplace source, not interactive approval of hooks.

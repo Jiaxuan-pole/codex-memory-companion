@@ -1,0 +1,11 @@
+macOS arm64 · local Codex CLI 0.173.0 · qa/accept.sh codex · exit 0
+PASS real Codex CLI + loopback Responses: capture receipt, new session received exact note
+PASS unrelated session did not receive the note
+PASS real Codex MCP round trip: bound project, exact stored note returned
+CLEAN: Responses peer stopped
+CLEAN: isolated profile and workspaces removed
+Test prompts, model replies and tool requests are synthetic. The Codex process,
+installed plugin, hook dispatch and second model input are real. Trust is scoped
+to the disposable QA invocation. No API key or remote model was used.
+Initial harness failures: unclosed stdin, then no top-level MCP tool (Codex
+used a namespace). Explicit EOF and namespace handling resolved both.

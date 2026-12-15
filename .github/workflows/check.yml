@@ -1,0 +1,39 @@
+name: Verify native Codex plugin
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - name: Confirm the distributed JavaScript is current
+        run: git diff --exit-code -- plugins/memory-companion/dist
+      - name: Install the QA host
+        run: npm install -g @openai/codex@0.173.0
+      - run: codex --version
+      - name: Install twice, uninstall and recover
+        run: node qa/accept.mjs install
+      - name: Check scoped recall and corrections
+        run: node qa/accept.mjs recall
+      - name: Inspect Codex model input and MCP results with a loopback provider
+        run: node qa/accept.mjs codex

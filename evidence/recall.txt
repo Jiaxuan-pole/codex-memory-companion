@@ -1,0 +1,6 @@
+macOS arm64 · qa/accept.sh recall · exit 0
+PASS project isolation, relevant cross-session recall, suppression, compaction, sensitive input
+PASS tool-triggered recall, keyed correction, review, deletion
+CLEAN: isolated profile and workspaces removed
+Originally the harness omitted SessionStart before PostToolUse. It now checks
+the unbound and cross-project negatives before a bound positive.
