@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
-import { devNull, tmpdir } from "node:os";
+import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { projectId } from "../plugins/memory-companion/dist/project.js";
@@ -26,9 +26,11 @@ const fact = { text: "port = 8080", key: "port", kind: "fact", scope: "project" 
 
 test("linked worktrees share memory; independent repositories and plain directories do not", t => {
   const { root, open } = sandbox(t);
+  const config = join(root, "empty.gitconfig");
+  writeFileSync(config, "");
   const git = (...args) => execFileSync("git", args, {
     cwd: root, stdio: "pipe",
-    env: { ...process.env, GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: "1",
+    env: { ...process.env, GIT_CONFIG_GLOBAL: config, GIT_CONFIG_NOSYSTEM: "1",
       GIT_DIR: undefined, GIT_WORK_TREE: undefined, GIT_COMMON_DIR: undefined, GIT_INDEX_FILE: undefined },
   });
   git("init", "-q", "main repo");

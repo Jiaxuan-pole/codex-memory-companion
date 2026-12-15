@@ -1,7 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { devNull } from "node:os";
 import { resolve } from "node:path";
 export function projectId(cwd) {
     const root = realpathSync.native(cwd);
@@ -15,7 +14,6 @@ export function projectId(cwd) {
             GIT_DIR: undefined,
             GIT_COMMON_DIR: undefined,
             GIT_WORK_TREE: undefined,
-            GIT_CONFIG_GLOBAL: devNull,
             GIT_CONFIG_NOSYSTEM: "1",
         },
     });

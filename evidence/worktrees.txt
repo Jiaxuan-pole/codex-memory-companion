@@ -1,0 +1,8 @@
+Actions 49517611226, Windows job 152448314807: git init rejected the
+Windows null device as GIT_CONFIG_GLOBAL. The same job passed the other
+13 checks. macOS job 152448315422 passed 14/14 and all integration checks.
+Fix: isolate the fixture with an empty config file; let Git resolve its
+normal global config in the project lookup. The linked-worktree, nested
+directory, separate repository and plain directory checks are unchanged.
+After the fix: npm run check && qa/accept.sh install && qa/accept.sh recall
+&& qa/accept.sh codex passed on macOS arm64. See CI for native Windows.
