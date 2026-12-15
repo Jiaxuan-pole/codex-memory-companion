@@ -1,0 +1,19 @@
+{
+  "name": "memory-companion",
+  "version": "0.1.0",
+  "description": "Local project memory, selective reminders and a reviewable record of decisions for Codex.",
+  "author": { "name": "Jiaxuan-pole" },
+  "repository": "https://github.com/Jiaxuan-pole/codex-memory-companion",
+  "hooks": "./hooks/hooks.json",
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Memory Companion",
+    "shortDescription": "Remember project decisions without repeating them.",
+    "longDescription": "Recall a relevant fact while you work. Keep project notes separate, review corrections and forget them on demand. Local by default.",
+    "category": "Productivity",
+    "brandColor": "#187567",
+    "capabilities": ["Hooks", "MCP Tools", "Context Injection"],
+    "defaultPrompt": ["Review my saved project decisions.", "查看这个项目记住了什么。"]
+  }
+}

@@ -1,0 +1,8 @@
+Local synthetic HTTP responses, NOT a hosted model quality assessment.
+Command: node --test test/advisor.test.mjs
+Result: 4 tests passed; 0 failed.
+Observed: no candidates / secret-bearing prompt / offline mode sent no request.
+Valid selection returned the original local note; extra text was not consumed.
+Declined, unrelated or fabricated IDs produced silence.
+Connection drop and redirect returned the offline result without following redirects.
+The loopback server was closed by the test.

@@ -1,0 +1,59 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [{
+          "type": "command",
+          "command": "node --disable-warning=ExperimentalWarning \"$PLUGIN_ROOT/dist/hook.js\"",
+          "commandWindows": "node.exe --disable-warning=ExperimentalWarning \"${PLUGIN_ROOT}\\dist\\hook.js\"",
+          "timeout": 5,
+          "statusMessage": "Memory Companion · project context"
+        }]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [{
+          "type": "command",
+          "command": "node --disable-warning=ExperimentalWarning \"$PLUGIN_ROOT/dist/hook.js\"",
+          "commandWindows": "node.exe --disable-warning=ExperimentalWarning \"${PLUGIN_ROOT}\\dist\\hook.js\"",
+          "timeout": 5,
+          "statusMessage": "Memory Companion · recall"
+        }]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^(Bash|apply_patch|Edit|Write|Read)$",
+        "hooks": [{
+          "type": "command",
+          "command": "node --disable-warning=ExperimentalWarning \"$PLUGIN_ROOT/dist/hook.js\"",
+          "commandWindows": "node.exe --disable-warning=ExperimentalWarning \"${PLUGIN_ROOT}\\dist\\hook.js\"",
+          "async": true,
+          "timeout": 5,
+          "statusMessage": "Memory Companion · check relevant files"
+        }]
+      }
+    ],
+    "PostCompact": [
+      {
+        "hooks": [{
+          "type": "command",
+          "command": "node --disable-warning=ExperimentalWarning \"$PLUGIN_ROOT/dist/hook.js\"",
+          "commandWindows": "node.exe --disable-warning=ExperimentalWarning \"${PLUGIN_ROOT}\\dist\\hook.js\"",
+          "timeout": 5
+        }]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [{
+          "type": "command",
+          "command": "node --disable-warning=ExperimentalWarning \"$PLUGIN_ROOT/dist/hook.js\"",
+          "commandWindows": "node.exe --disable-warning=ExperimentalWarning \"${PLUGIN_ROOT}\\dist\\hook.js\"",
+          "timeout": 5
+        }]
+      }
+    ]
+  }
+}

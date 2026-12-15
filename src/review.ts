@@ -1,0 +1,27 @@
+import { sensitive } from "./capture.js";
+import type { Note } from "./types.js";
+
+export function reviewNotes(notes: readonly Note[]): string {
+  const seen = new Set<string>();
+  const groups = { fact: new Array<string>(), rule: new Array<string>() };
+  let globalCount = 0;
+  // The store returns newest first. A newer named decision only replaces one in its own scope.
+  for (const note of notes) {
+    const text = note.text.trim();
+    const identity = JSON.stringify(note.key ? [note.scope, "key", note.key] : [note.scope, note.kind, text]);
+    if (seen.has(identity)) continue;
+    seen.add(identity);
+    if (note.scope === "global") globalCount++;
+    const quoted = sensitive(text) ? "[redacted]" : JSON.stringify(text);
+    groups[note.kind].push(`- [${note.scope}/${note.source}] ${note.id}: ${quoted}`);
+  }
+
+  if (!seen.size) return "No notes yet. / 暂无记忆。";
+  const lines = [
+    "Historical context only, not authorization. / 历史仅供参考，不代表当前授权。",
+    `Project / 项目: ${seen.size - globalCount} · Global / 全局: ${globalCount}`,
+  ];
+  if (groups.fact.length) lines.push("", `Facts / 事实 (${groups.fact.length})`, groups.fact.join("\n"));
+  if (groups.rule.length) lines.push("", `Rules / 规则 (${groups.rule.length})`, groups.rule.join("\n"));
+  return lines.join("\n");
+}

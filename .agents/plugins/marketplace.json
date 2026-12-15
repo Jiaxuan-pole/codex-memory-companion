@@ -1,0 +1,12 @@
+{
+  "name": "companion",
+  "interface": { "displayName": "Memory Companion" },
+  "plugins": [
+    {
+      "name": "memory-companion",
+      "source": { "source": "local", "path": "./plugins/memory-companion" },
+      "category": "Productivity",
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" }
+    }
+  ]
+}
