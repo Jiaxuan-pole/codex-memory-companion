@@ -104,15 +104,18 @@ test("a previously consumed turn cannot claim another project's later file with 
   assert.equal(store.syncNative().length, 1);
   const home = join(f.codexHome, "memory-companion");
   const other = new Store(home, projectId(f.other));
-  t.after(() => other.close());
-  const id = randomUUID(), turn = randomUUID();
-  bindSession(home, id, projectId(f.other));
-  other.beginTurn(id, sourceEvent({ turn_id: turn }, statement));
-  writeReceipt(f.other, id, turn, join(dirname(file), "2026-12-16T12-00-30-video-concurrency.md"));
-  assert.deepEqual(store.syncNative(), []);
-  const [imported] = other.syncNative();
-  assert.equal(imported.text, store.list()[0].text);
-  assert.notEqual(imported.id, store.list()[0].id);
+  try {
+    const id = randomUUID(), turn = randomUUID();
+    bindSession(home, id, projectId(f.other));
+    other.beginTurn(id, sourceEvent({ turn_id: turn }, statement));
+    writeReceipt(f.other, id, turn, join(dirname(file), "2026-12-16T12-00-30-video-concurrency.md"));
+    assert.deepEqual(store.syncNative(), []);
+    const [imported] = other.syncNative();
+    assert.equal(imported.text, store.list()[0].text);
+    assert.notEqual(imported.id, store.list()[0].id);
+  } finally {
+    other.close();
+  }
 });
 
 test("a stale native discovery from a second window cannot duplicate a save or undo deletion", async t => {
