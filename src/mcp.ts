@@ -3,7 +3,11 @@ import { runCommand } from "./commands.js";
 import { dataHome, record } from "./home.js";
 import { boundProject } from "./sessions.js";
 import { Store } from "./store.js";
+import { startBridge } from "./bridge.js";
+import { Secretary } from "./secretary.js";
+import { advisorRoute } from "./advisor.js";
 
+const views = ["review", "people", "agreements", "reflection", "dream"];
 const tools = [
   {
     name: "memory_search",
@@ -16,8 +20,8 @@ const tools = [
   },
   {
     name: "memory_review",
-    description: "Review saved facts and rules in this Codex session's project, grouped by scope and source.",
-    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    description: "Review this project's notes, people, user-reported breaches, last session (reflection) or cross-session patterns (dream). Not approval.",
+    inputSchema: { type: "object", properties: { view: { type: "string", enum: views } }, additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
 ];
@@ -35,8 +39,12 @@ function call(params: Record<string, unknown>) {
 
   const store = new Store(home, project);
   try {
-    if (params.name === "memory_review") return output(runCommand(store, ["review"]));
     const args = params.arguments;
+    if (params.name === "memory_review") {
+      const view = record(args) ? args.view ?? "review" : "review";
+      if (typeof view !== "string" || !views.includes(view)) return output("Unknown memory view.", true);
+      return output(runCommand(store, [view]));
+    }
     if (params.name === "memory_search" && record(args) && typeof args.query === "string") {
       return output(runCommand(store, ["ask", args.query]));
     }
@@ -58,7 +66,7 @@ function route(message: unknown) {
       return { ...envelope, result: {
         protocolVersion: typeof requested === "string" && versions.includes(requested) ? requested : versions[0],
         capabilities: { tools: {} },
-        serverInfo: { name: "memory-companion", version: "0.1.0" },
+        serverInfo: { name: "memory-companion", version: "0.6.0" },
       } };
     }
     case "ping": return { ...envelope, result: {} };
@@ -74,12 +82,30 @@ function route(message: unknown) {
   }
 }
 
-for await (const line of createInterface({ input: process.stdin, crlfDelay: Infinity })) {
+async function main(): Promise<void> {
+  const home = dataHome();
+  const secretary = new Secretary(home, process.env);
+  const advisor = advisorRoute(process.env);
+  const stop = advisor.mode === "codex"
+    ? await startBridge(home, job => secretary.dispatch(job), advisor.model, process.env.COMPANION_PROJECT_FACTS !== "off")
+    : undefined;
+  const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
+  const end = () => lines.close();
+  process.once("SIGTERM", end);
+  process.once("SIGINT", end);
   try {
-    const response = route(JSON.parse(line));
-    if (response) console.log(JSON.stringify(response));
-  } catch (error) {
-    if (!(error instanceof SyntaxError)) throw error;
-    console.log(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }));
+    for await (const line of lines) {
+      try {
+        const response = route(JSON.parse(line));
+        if (response) console.log(JSON.stringify(response));
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+        console.log(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }));
+      }
+    }
+  } finally {
+    await Promise.all([secretary.close(), stop?.()]);
   }
 }
+
+if (process.env.COMPANION_JUDGE_CHILD !== "1") await main();

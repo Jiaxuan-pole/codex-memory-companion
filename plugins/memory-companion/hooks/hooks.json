@@ -17,20 +17,29 @@
           "type": "command",
           "command": "node --disable-warning=ExperimentalWarning \"$PLUGIN_ROOT/dist/hook.js\"",
           "commandWindows": "node.exe --disable-warning=ExperimentalWarning \"${PLUGIN_ROOT}\\dist\\hook.js\"",
-          "timeout": 5,
+          "timeout": 14,
           "statusMessage": "Memory Companion · recall"
+        }]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [{
+          "type": "command",
+          "command": "node --disable-warning=ExperimentalWarning \"$PLUGIN_ROOT/dist/hook.js\"",
+          "commandWindows": "node.exe --disable-warning=ExperimentalWarning \"${PLUGIN_ROOT}\\dist\\hook.js\"",
+          "timeout": 5,
+          "statusMessage": "Memory Companion · observe tool"
         }]
       }
     ],
     "PostToolUse": [
       {
-        "matcher": "^(Bash|exec_command|apply_patch|Edit|Write|Read)$",
         "hooks": [{
           "type": "command",
           "command": "node --disable-warning=ExperimentalWarning \"$PLUGIN_ROOT/dist/hook.js\"",
           "commandWindows": "node.exe --disable-warning=ExperimentalWarning \"${PLUGIN_ROOT}\\dist\\hook.js\"",
-          "async": true,
-          "timeout": 5,
+          "timeout": 14,
           "statusMessage": "Memory Companion · check relevant files"
         }]
       }

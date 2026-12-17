@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "properties": {
+    "classification": { "type": "string", "enum": ["personal", "project", "none"] },
+    "quote": { "type": ["string", "null"] }
+  },
+  "required": ["classification", "quote"],
+  "additionalProperties": false
+}

@@ -37,3 +37,19 @@ jobs:
         run: node qa/accept.mjs recall
       - name: Inspect Codex model input and MCP results with a loopback provider
         run: node qa/accept.mjs codex
+      - name: Exercise the default secretary inside the real host
+        run: node qa/accept.mjs native
+      - name: Verify thread reuse, eviction and project isolation
+        run: node qa/resident.mjs
+      - name: Verify native messages, auto-scoping and shutdown
+        run: node qa/secretary.mjs
+      - name: Verify conversational saves and cross-session recall
+        run: node qa/semantic.mjs
+      - name: Verify the resident advisor's five dynamic tools
+        run: node qa/kibitzer.mjs
+      - name: Verify automatic project facts on completed turns
+        run: node qa/project.mjs
+      - name: Verify background extraction, isolation and restart
+        run: node qa/project-worker.mjs
+      - name: Verify foreground saves during background extraction
+        run: node qa/project-priority.mjs

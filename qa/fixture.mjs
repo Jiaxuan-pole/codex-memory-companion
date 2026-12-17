@@ -26,6 +26,7 @@ export function fixture() {
   for (const p of [codexHome, cwd, other]) mkdirSync(p, { recursive: true });
   const env = {
     ...process.env, HOME: home, USERPROFILE: home, CODEX_HOME: codexHome,
+    COMPANION_ADVISOR: "offline",
     COMPANION_MARKETPLACE: process.env.QA_MARKETPLACE || root,
   };
   for (const key of Object.keys(env)) {

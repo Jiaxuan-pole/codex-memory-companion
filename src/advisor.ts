@@ -1,7 +1,32 @@
 import { sensitive } from "./capture.js";
 import { record } from "./home.js";
+import { resolveModel } from "./model.js";
 import { rank } from "./rank.js";
 import type { Note } from "./types.js";
+
+export function advisorRoute(env: NodeJS.ProcessEnv) {
+  if (env.COMPANION_ADVISOR === "offline") {
+    return { mode: "offline", reason: "explicit-offline" } as const;
+  }
+  const endpoint = env.COMPANION_MODEL_URL?.trim();
+  const model = env.COMPANION_MODEL?.trim();
+  if (model && sensitive(model)) return { mode: "unavailable", reason: "invalid-model" } as const;
+  if (endpoint) {
+    if (!model || !URL.canParse(endpoint)) {
+      return { mode: "unavailable", reason: "custom-url-requires-valid-url-and-model" } as const;
+    }
+    const url = new URL(endpoint);
+    const loopback = /^(?:localhost|127(?:\.\d+){3}|\[::1\])$/.test(url.hostname);
+    if (url.username || url.password || !(url.protocol === "https:" || (url.protocol === "http:" && loopback))) {
+      return { mode: "unavailable", reason: "invalid-endpoint" } as const;
+    }
+    return { mode: "http", reason: "explicit-endpoint", model } as const;
+  }
+  const selected = resolveModel(env);
+  return selected.model
+    ? { mode: "codex", model: selected.model, reason: selected.reason } as const
+    : { mode: "unavailable", reason: selected.reason } as const;
+}
 
 function selection(reply: unknown): string | undefined {
   if (!record(reply) || !Array.isArray(reply.choices)) return undefined;
@@ -20,20 +45,16 @@ export async function selectNote(
   notes: readonly Note[],
   env: NodeJS.ProcessEnv,
 ): Promise<Note | undefined> {
-  if (sensitive(query)) return undefined;
-  const candidates = rank(query, notes).filter(n =>
-    !sensitive(n.text) && !sensitive(n.id) && !sensitive(n.key ?? ""));
+  if (!query.trim() || sensitive(query) || !notes.length || env.COMPANION_JUDGE_CHILD === "1") return undefined;
+  const safe = notes.filter(n => !sensitive(n.text) && !sensitive(n.id) && !sensitive(n.key ?? ""));
+  if (!safe.length) return undefined;
+  const route = advisorRoute(env);
+  // Keep the existing disclosure boundary for third-party HTTP endpoints.
+  const candidates = rank(query, safe);
   const local = candidates[0];
-  const endpoint = env.COMPANION_MODEL_URL?.trim();
-  const model = env.COMPANION_MODEL?.trim();
-  if (!local || !endpoint || !model || sensitive(model) || !URL.canParse(endpoint)) return local;
-
-  const url = new URL(endpoint);
-  const loopback = /^(?:localhost|127(?:\.\d+){3}|\[::1\])$/.test(url.hostname);
-  if (url.username || url.password || !(url.protocol === "https:" || (url.protocol === "http:" && loopback))) {
-    return local;
-  }
-
+  if (!local || route.mode !== "http") return local;
+  const model = route.model;
+  const url = new URL(env.COMPANION_MODEL_URL ?? "");
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   const key = env.COMPANION_API_KEY?.trim();
   if (key) headers.Authorization = `Bearer ${key}`;

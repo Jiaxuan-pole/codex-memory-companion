@@ -84,9 +84,10 @@ const cases = {
     console.log(r.stdout);
   },
   codex: async f => (await import("./codex.mjs")).exercise(f),
+  native: async f => (await import("./codex.mjs")).exercise(f, true),
 };
 const selected = process.argv[2];
-if (!Object.hasOwn(cases, selected)) throw new Error("usage: node qa/accept.mjs install|recall|advisor|codex");
+if (!Object.hasOwn(cases, selected)) throw new Error("usage: node qa/accept.mjs install|recall|advisor|codex|native");
 const f = fixture();
 try {
   await cases[selected](f);

@@ -4,7 +4,7 @@
       "command": "node",
       "args": ["--disable-warning=ExperimentalWarning", "./dist/mcp.js"],
       "cwd": ".",
-      "env_vars": ["CODEX_HOME"]
+      "env_vars": ["CODEX_HOME", "COMPANION_ADVISOR", "COMPANION_MODEL", "COMPANION_MODEL_URL", "COMPANION_JUDGE_CHILD", "COMPANION_PROJECT_FACTS"]
     }
   }
 }

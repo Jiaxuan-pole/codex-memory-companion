@@ -6,10 +6,11 @@ export interface Draft {
   readonly scope: Scope;
   readonly kind: Kind;
   readonly key?: string;
+  readonly correctPerson?: true;
 }
 
 export interface Note extends Draft {
   readonly id: string;
   readonly created: string;
-  readonly source: "user" | "manual";
+  readonly source: "user" | "manual" | "native" | "agent";
 }

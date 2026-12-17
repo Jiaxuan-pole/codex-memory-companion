@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { advisorRoute } from "./advisor.js";
 import { runCommand } from "./commands.js";
 import { dataHome } from "./home.js";
 import { projectId } from "./project.js";
@@ -10,6 +11,8 @@ function main(args: readonly string[]): string {
       "Memory Companion · run from the project directory",
       "  remember [--global] TEXT   save a decision",
       "  list | review | ask TEXT   inspect current memory",
+      "  people | agreements        profiles and user-reported breaches",
+      "  reflection | dream         last session or cross-session lessons",
       "  forget ID                  remove one note",
       "  doctor                     show local storage and advisor status",
     ].join("\n");
@@ -20,9 +23,10 @@ function main(args: readonly string[]): string {
     if (args[0] === "doctor") {
       const manifest: unknown = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
       const version = manifest && typeof manifest === "object" && "version" in manifest ? manifest.version : null;
+      const advisor = advisorRoute(process.env);
       return JSON.stringify({
         version, runtime: process.version, project, notes: store.list().length, data: dataHome(),
-        advisor: process.env.COMPANION_MODEL_URL && process.env.COMPANION_MODEL ? "configured" : "offline",
+        advisor, projectFacts: advisor.mode === "codex" && process.env.COMPANION_PROJECT_FACTS !== "off",
         hooks: "Review /hooks in Codex; installing the plugin alone does not approve hooks.",
       }, null, 2);
     }
