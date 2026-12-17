@@ -3,6 +3,74 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { fact, fixture, ready } from "../qa/project-fixture.mjs";
+import { bindSession } from "../plugins/memory-companion/dist/sessions.js";
+
+async function within(promise) {
+  let timer;
+  try {
+    await Promise.race([promise, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error("turn wait did not finish")), 3000);
+    })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+for (const terminal of ["complete", "cancel"]) {
+  test(`waiting follows only the acknowledged turn until ${terminal}`, async t => {
+    const { job, home, open } = fixture(t);
+    const observer = open(), worker = open();
+    const sibling = { ...job, session: "sibling", turn: "other", transcript: undefined, lastMessage: fact.text };
+    bindSession(home, sibling.session, job.project);
+    ready(observer, job);
+    worker.projects.begin(sibling);
+    assert.equal(worker.projects.settle(sibling), true);
+
+    let readyFinished = false, runningFinished = false;
+    const readyWait = observer.projects.waitForTurn(job, performance.now() + 10000).then(() => { readyFinished = true; });
+    let runningWait;
+    try {
+      await Promise.resolve();
+      assert.equal(readyFinished, false, "ready turn must remain pending");
+      const run = worker.projects.claim(job);
+      assert.equal(run.job.turn, job.turn);
+      runningWait = observer.projects.waitForTurn(job, performance.now() + 10000).then(() => { runningFinished = true; });
+      await Promise.resolve();
+      assert.equal(readyFinished, false, "ready observer must remain pending while running");
+      assert.equal(runningFinished, false, "running observer must remain pending");
+      if (terminal === "complete") worker.projects.complete(run, [], run.job.until);
+      else worker.projects.cancel(job.session);
+      await within(Promise.all([readyWait, runningWait]));
+      assert.equal(readyFinished, true);
+      assert.equal(runningFinished, true);
+      const remaining = worker.projects.claim(sibling);
+      assert.equal(remaining.job.session, sibling.session);
+      worker.projects.complete(remaining, [], -1);
+    } finally {
+      worker.projects.cancel(job.session);
+      await Promise.allSettled([readyWait, ...(runningWait ? [runningWait] : [])]);
+    }
+  });
+}
+
+test("an expired turn wait neither claims nor changes ready or running receipts", async t => {
+  const { job, home, open } = fixture(t);
+  const observer = open(), worker = open();
+  ready(observer, job);
+  const db = new DatabaseSync(join(home, "memory.sqlite"), { readOnly: true });
+  try {
+    const rows = () => db.prepare("SELECT * FROM project_runs ORDER BY id").all();
+    for (const state of ["ready", "running"]) {
+      if (state === "running") assert.ok(worker.projects.claim(job));
+      const before = rows();
+      assert.equal(before[0].state, state);
+      await observer.projects.waitForTurn(job, performance.now() - 1);
+      assert.deepEqual(rows(), before);
+    }
+  } finally {
+    db.close();
+  }
+});
 
 test("an old extraction cannot restore a forgotten explicit decision by retaining the save command", t => {
   const { job, open } = fixture(t);

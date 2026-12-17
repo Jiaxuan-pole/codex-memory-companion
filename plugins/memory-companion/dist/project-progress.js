@@ -33,11 +33,19 @@ export async function projectProgress(store, event, raw) {
     const lastMessage = typeof raw.last_assistant_message === "string"
         ? finalReport(raw.last_assistant_message, { project, session, turn, cursor: -1 }) : "";
     const bounded = lastMessage.length <= 12_000 ? lastMessage : lastMessage.slice(0, Math.max(lastMessage.lastIndexOf("\n", 12_000), lastMessage.lastIndexOf("。", 11_999) + 1));
-    if (!store.projects.settle({ project, session, turn, cursor: -1, lastMessage: bounded,
-        ...(event.transcript ? { transcript: event.transcript } : {}) }))
+    const job = { project, session, turn, cursor: -1, lastMessage: bounded,
+        ...(event.transcript ? { transcript: event.transcript } : {}) };
+    if (!store.projects.settle(job))
         return;
+    const deadline = performance.now() + 2500;
     const ack = await queryBridge(store.home, { project, session, model: route.model, turn,
         event: "project", query: bounded, notes: [], capture: false });
-    if (!ack)
+    if (!ack) {
         console.error("记忆秘书：项目提取未收到受理回执；只有持久会话可恢复。");
+        return;
+    }
+    // Windows exec can terminate the MCP job as soon as Stop returns, before
+    // the worker gets its normal shutdown grace. Keep that window inside Stop.
+    if (process.platform === "win32")
+        await store.projects.waitForTurn(job, deadline);
 }

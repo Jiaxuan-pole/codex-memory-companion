@@ -16,3 +16,9 @@ Memory Companion 0.6.0 公开候选版验收回执
 上述验收的完整角色版包共 49 个文件，清单 SHA-256 为 bf2ba2555a79682a65499fd5dabfff12477703f8ccf3df4f321f1950d9f707c6。验收后仅修订了技能说明中的一句话：每个项目和会话在滚动 10 分钟内产生提醒的唤醒次数上限不会因更换顾问实例而重置。修订后的最终包仍为 49 个文件，清单 SHA-256 为 f6bc8e675e5481ea283fedfd30f5e628c502338e9ac5e0a689e8a1e0a54406ac；上述整包验收结果不自动构成对该最终包的复验。团队另行确认最终包的 accept install（安装、重装、卸载、再安装）及 Kibitzer 复核均退出 0，后者包含全部八次请求，两项均为 CLEAN。
 
 清单包含隐藏文件，按 LC_ALL=C 以相对路径排序；每行为文件 SHA-256、两个空格、相对路径，不带 ./ 前缀，以 LF 换行。
+
+2026-12-17 · Windows 处理后更新
+
+上文 bf2ba2555a79682a65499fd5dabfff12477703f8ccf3df4f321f1950d9f707c6 和 f6bc8e675e5481ea283fedfd30f5e628c502338e9ac5e0a689e8a1e0a54406ac 均为历史检查点，不是当前包。当前 49 文件包按相同方法计算的清单 SHA-256 为 2b5fd6c96faaa0454402791b01270c8b090d2cbc493a3731b2f68167b19f5875；角色文件不变。
+
+据团队回执，提交 d034e82 的 macOS CI 通过；Windows 检查 203/203，但持久项目 QA 在宿主退出后仍运行。后续改动仅在 Windows 对同轮受理任务进行有界状态观察。该改动后的 macOS arm64、Node 26.0.0 本地 npm run check 为 206/206，失败、取消和跳过均为 0；定向 lifecycle 为 5/5。系统 CLI 0.173.0 的 qa/project.mjs、qa/project-worker.mjs 和 qa/project-priority.mjs 均退出 0；桌面内置 CLI 0.178.0-alpha.5 的 project.mjs 持久及临时场景退出 0。隔离 Node 分支模拟通过，但不能证明 Windows 实际行为；新远程运行的结果不在本回执中。

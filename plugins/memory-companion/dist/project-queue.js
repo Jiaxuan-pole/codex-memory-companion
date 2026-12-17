@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { fstatSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
 import { sourceEvent } from "./agreements.js";
 import { extract } from "./capture.js";
 import { writeTransaction } from "./database.js";
@@ -104,6 +105,18 @@ export class ProjectQueue {
         const now = Date.now();
         return !!this.db.prepare(`SELECT 1 FROM project_runs WHERE project=? AND at>=? AND pointer IS NOT NULL AND attempts<2
       AND (state='ready' OR (state='running' AND expires < ?)) LIMIT 1`).get(this.project, now - lifetime, now);
+    }
+    // Observe only the acknowledged turn. Neither a timeout nor an unrelated
+    // session's activity should change the lease or cause another extraction.
+    async waitForTurn(job, deadline) {
+        const id = receipt(job);
+        const active = this.db.prepare("SELECT 1 FROM project_runs WHERE id=? AND project=? AND state IN ('ready','running')");
+        for (let interval = 10; active.get(id, this.project); interval = Math.min(interval * 2, 100)) {
+            const remaining = deadline - performance.now();
+            if (remaining <= 0)
+                return;
+            await delay(Math.min(interval, remaining));
+        }
     }
     claim(signal) {
         const preferred = signal ? receipt(signal) : "";
