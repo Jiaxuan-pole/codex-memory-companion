@@ -79,6 +79,10 @@ test("recorded answers are not new changes, but a separate current change is sti
     "依据之前的笔记：已将 export_limit 改为 12。",
     "According to the records, export_limit was changed to 12.",
     "Based on the project notes, export_limit was updated to 12.",
+    "记忆秘书提醒，之前已将 export_limit 改为 12。",
+    "秘书提醒我，export_limit 之前已修改为 12。",
+    "The memory assistant reminded me that export_limit was changed to 12.",
+    "The secretary reminded me that export_limit was updated to 12.",
   ]) {
     const echo = { text, stage: "changed", evidence: ["a"], key: "export_limit" };
     const entries = [{ ...report, text }];
@@ -89,6 +93,89 @@ test("recorded answers are not new changes, but a separate current change is sti
     assert.equal(hasProjectEvidence(mixed), true);
     assert.deepEqual(projectFacts([echo, current], mixed), [current]);
   }
+});
+
+test("answer-first secretary attribution is historical without hiding a new reminder feature change", () => {
+  const historical = { text: "已将 export_limit 改为 12，刚才记忆秘书提醒我这是旧值。",
+    stage: "changed", evidence: ["a"], key: "export_limit" };
+  const entries = [{ ...report, text: historical.text }];
+  assert.equal(hasProjectEvidence(entries), false);
+  assert.deepEqual(projectFacts([historical], entries), []);
+  const fresh = { text: "已修改记忆秘书提醒逻辑。", stage: "changed", evidence: ["a"] };
+  const mixed = [{ ...report, text: `${historical.text}\n${fresh.text}` }];
+  assert.equal(hasProjectEvidence(mixed), true);
+  assert.deepEqual(projectFacts([historical, fresh], mixed), [fresh]);
+  assert.equal(hasProjectEvidence([{ ...report, text: fresh.text }]), true);
+  assert.deepEqual(projectFacts([fresh], [{ ...report, text: fresh.text }]), [fresh]);
+});
+
+test("secretary reminder attribution is historical, unlike new reminder feature changes", () => {
+  const currentChanges = [
+    "已修改记忆秘书的提醒逻辑。",
+    "We updated the memory secretary's reminder logic.",
+  ].map(text => ({ text, stage: "changed", evidence: ["a"] }));
+  for (const fresh of currentChanges) {
+    const entries = [{ ...report, text: fresh.text }];
+    assert.equal(hasProjectEvidence(entries), true, fresh.text);
+    assert.deepEqual(projectFacts([fresh], entries), [fresh], fresh.text);
+  }
+  for (const text of [
+    "The secretary’s reminder was that export_limit was updated to 12.",
+    "The memory assistant's reminder was that export_limit was changed to 12.",
+    "记忆秘书的提醒是，export_limit 已改为 12。",
+    "根据记忆秘书的提醒，export_limit 已改为 12。",
+    "export_limit 已改为 12，这是记忆秘书的提醒。",
+  ]) {
+    const historical = { text, stage: "changed", evidence: ["a"], key: "export_limit" };
+    const entries = [{ ...report, text }];
+    assert.equal(hasProjectEvidence(entries), false, text);
+    assert.deepEqual(projectFacts([historical], entries), [], text);
+    for (const fresh of currentChanges) {
+      const mixed = [{ ...report, text: `${text}\n${fresh.text}` }];
+      assert.equal(hasProjectEvidence(mixed), true, text);
+      assert.deepEqual(projectFacts([historical, fresh], mixed), [fresh], text);
+    }
+  }
+});
+
+const multilineReminders = [
+  ["记忆秘书提醒：\n已将 export_limit 改为 12。", ["已将 export_limit 改为 12。"]],
+  ["记忆秘书提醒：\n\n已将 export_limit 改为 12。", ["已将 export_limit 改为 12。"]],
+  ["The secretary reminded me:\nThe export limit was changed to 12.", ["The export limit was changed to 12."]],
+  ["The memory assistant reminded me:\n\nThe export limit was changed to 12.",
+    ["The export limit was changed to 12."]],
+  ["记忆秘书提醒：\n- 已将 export_limit 改为 12。\n- 已将 batch_limit 改为 4。",
+    ["已将 export_limit 改为 12。", "已将 batch_limit 改为 4。"]],
+  ["The secretary reminded me:\n- The export limit was changed to 12.\n- The batch limit was changed to 4.",
+    ["The export limit was changed to 12.", "The batch limit was changed to 4."]],
+];
+
+for (const [text, statements] of multilineReminders) {
+  test(`multiline secretary reminder is not a new result: ${text}`, () => {
+    const entries = [{ ...report, text }];
+    const historical = statements.map(statement => ({ text: statement, stage: "changed", evidence: ["a"] }));
+    assert.equal(hasProjectEvidence(entries), false);
+    assert.deepEqual(projectFacts(historical, entries), []);
+  });
+}
+
+test("a separate current result and reminder-feature changes survive a multiline historical reminder", () => {
+  const old = { text: "已将 export_limit 改为 12。", stage: "changed", evidence: ["a"] };
+  const fresh = { text: "已将 queue_limit 改为 14。", stage: "changed", evidence: ["a"] };
+  const feature = { text: "已修改记忆秘书的提醒逻辑。", stage: "changed", evidence: ["a"] };
+  const englishFeature = { text: "We updated the memory secretary's reminder logic.", stage: "changed", evidence: ["b"] };
+  for (const [text] of multilineReminders) {
+    const independent = [{ ...report, text: `${text}\n\n${fresh.text}` }];
+    assert.equal(hasProjectEvidence(independent), true, text);
+    assert.deepEqual(projectFacts([fresh], independent), [fresh], text);
+  }
+  const text = multilineReminders[0][0];
+  const mixed = [{ ...report, text: `${text}\n\n${feature.text}` }];
+  assert.equal(hasProjectEvidence(mixed), true);
+  assert.deepEqual(projectFacts([old, feature], mixed), [feature]);
+  const separate = [{ ...report, text }, { ...report, id: "b", text: englishFeature.text }];
+  assert.equal(hasProjectEvidence(separate), true);
+  assert.deepEqual(projectFacts([old, englishFeature], separate), [englishFeature]);
 });
 
 test("stage-labeled memory echoes cannot become new facts, but independent current reports can", () => {

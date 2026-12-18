@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
 import { fixture } from "../qa/fixture.mjs";
-import { deliverNudges } from "../plugins/memory-companion/dist/delivery.js";
+import { advisorGuidance, deliverNudges } from "../plugins/memory-companion/dist/delivery.js";
 import { memoryPath } from "../plugins/memory-companion/dist/kibitzer.js";
 import { Store } from "../plugins/memory-companion/dist/store.js";
 
@@ -33,7 +33,11 @@ test("only one live same-session hint reaches the main agent; its XML is escaped
   assert.ok(result.context.includes(`recorded-at="${note.created}"`));
   assert.ok(!result.context.includes(note.text), "the cited hint must not expose the entire note");
   assert.match(result.context, /10 &lt; 12 &amp; &quot;local&quot;/);
-  assert.ok(result.visible.includes(tip.hint));
+  assert.equal(result.recalled, true);
+  assert.equal(result.visible, undefined);
+  assert.ok(advisorGuidance.length > 0);
+  assert.ok(result.context.startsWith(`${advisorGuidance}\n`));
+  assert.equal(result.context.split(advisorGuidance).length - 1, 1);
   assert.equal(deliverNudges(store, "a", "T1", ready), undefined);
   assert.equal(store.traces().filter(r => r.action === "recalled").length, 1);
 });
@@ -44,6 +48,11 @@ test("two observations retain separate source types, timestamps and paths", t =>
   const manual = store.save({ kind: "rule", scope: "global", text: "I prefer short answers" }, "manual");
   const hint = "Prefers short answers.";
   const delivered = deliverNudges(store, "a", "T1", [tip, { path: memoryPath(manual), hint }]);
+  assert.equal(delivered.visible, undefined);
+  assert.equal(delivered.recalled, true);
+  assert.ok(advisorGuidance.length > 0);
+  assert.equal(delivered.context.split(advisorGuidance).length - 1, 1);
+  assert.ok(delivered.context.startsWith(`${advisorGuidance}\n`));
   const records = [...delivered.context.matchAll(/<recalled-memory ([^>]+)>([\s\S]*?)<\/recalled-memory>/g)];
   assert.equal(records.length, 2);
   for (const [index, source] of [note, manual].entries()) {
@@ -53,6 +62,14 @@ test("two observations retain separate source types, timestamps and paths", t =>
     assert.ok(attributes.includes(`recorded-at="${source.created}"`));
   }
   assert.ok(records[1][2].includes(hint));
+});
+
+test("foreign or empty advice cannot emit advisor guidance or claim a record", t => {
+  const { store, other, tip } = setup(t);
+  assert.equal(deliverNudges(store, "a", "T1", []), undefined);
+  assert.equal(deliverNudges(other, "a", "T1", [tip]), undefined);
+  assert.equal(deliverNudges(store, "a", "T1", [{ path: "project/foreign.md", hint: tip.hint }]), undefined);
+  assert.deepEqual(store.traces().filter(row => row.action === "recalled"), []);
 });
 
 test("a new prompt discards already queued tips and refuses late delivery from the earlier wake", t => {

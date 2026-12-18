@@ -9,6 +9,7 @@ import { sourceEvent } from "../plugins/memory-companion/dist/agreements.js";
 import { projectId } from "../plugins/memory-companion/dist/project.js";
 import { bindSession } from "../plugins/memory-companion/dist/sessions.js";
 import { Store } from "../plugins/memory-companion/dist/store.js";
+import { advisorGuidance, recallGuidance } from "../plugins/memory-companion/dist/delivery.js";
 
 const statement = "记个东西 当前视频的并发量是10";
 const question = "当前视频并发量是多少";
@@ -66,8 +67,11 @@ test("a bound 0.3 missed turn can be recovered from a native write, never in ano
   const [note] = store.list();
   assert.equal(note.source, "native");
   assert.equal(note.scope, "project");
-  assert.match(recalled.systemMessage, /原生便签.*视频.*并发量.*10/);
+  assert.match(recalled.systemMessage, /已同步.*原生便签.*视频.*并发量.*10/);
   assert.ok(recalled.hookSpecificOutput.additionalContext.includes(note.id));
+  assert.ok(recalled.hookSpecificOutput.additionalContext.includes(recallGuidance));
+  assert.ok(!recalled.hookSpecificOutput.additionalContext.includes(advisorGuidance));
+  assert.equal(recalled.systemMessage.split("已同步").length - 1, 1);
   assert.equal(store.traces().filter(x => x.action === "saved" && x.event === event).length, 1);
   assert.equal(store.forget(note.id), true);
   assert.deepEqual(ask(question), {});

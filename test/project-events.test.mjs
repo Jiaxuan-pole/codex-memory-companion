@@ -3,7 +3,8 @@ import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { projectEntries } from "../plugins/memory-companion/dist/project-events.js";
+import { finalReport, projectEntries } from "../plugins/memory-companion/dist/project-events.js";
+import { hasProjectEvidence, projectFacts } from "../plugins/memory-companion/dist/project-extract.js";
 import { projectId } from "../plugins/memory-companion/dist/project.js";
 import { bindSession } from "../plugins/memory-companion/dist/sessions.js";
 
@@ -160,6 +161,46 @@ test("mixed final reports retain independent prose without code, sensitive sente
   const { entries } = f.read({ lastMessage: report });
   assert.deepEqual(entries.map(e => [e.kind, e.final, e.text]), [["assistant", true, expected]]);
   assert.deepEqual(f.read({ transcript: undefined, lastMessage: report }).entries, entries);
+});
+
+for (const [header, historical, marker] of [
+  ["刚才记忆秘书提醒我：", ["已将 export_limit 改为 12。"], ""],
+  ["记忆秘书提醒：", ["已将 export_limit 改为 12。", "已将 batch_limit 改为 4。"], "-"],
+  ["The secretary reminded me:", ["The export limit was changed to 12.", "The batch limit was changed to 4."], "numbered"],
+]) {
+  test(`fenced final reports retain historical attribution: ${header}`, t => {
+    const f = fixture(t);
+    const list = historical.map((text, index) => marker === "numbered" ? `${index + 1}. ${text}` :
+      marker ? `${marker} ${text}` : text);
+    const raw = [header, ...list, "```js", "const fence_canary = 42;", "```", "密码是secret-canary。"].join("\n");
+    f.append(message("assistant", raw, "final_answer"));
+    const transcript = f.read({ lastMessage: raw }).entries;
+    const stop = f.read({ transcript: undefined, cursor: -1, lastMessage: raw }).entries;
+    assert.equal(transcript.length, 1);
+    assert.deepEqual(stop, transcript);
+    assert.equal(finalReport(raw, f.job), transcript[0].text);
+    assert.doesNotMatch(JSON.stringify(transcript), /fence_canary|secret-canary|```/);
+    const facts = historical.map(text => ({ text, stage: "changed", evidence: [transcript[0].id] }));
+    assert.equal(hasProjectEvidence(transcript), false);
+    assert.deepEqual(projectFacts(facts, transcript), []);
+  });
+}
+
+test("fenced historical advice cannot erase an independent current outcome", t => {
+  const f = fixture(t);
+  const historical = "已将 export_limit 改为 12。";
+  const current = "已将 queue_limit 改为 14。";
+  const raw = ["刚才记忆秘书提醒我：", historical, "```js", "const fence_canary = 42;", "```",
+    "密码是secret-canary。", current].join("\n");
+  f.append(message("assistant", raw, "final_answer"));
+  const entries = f.read({ lastMessage: raw }).entries;
+  assert.equal(entries.length, 1);
+  assert.equal(finalReport(raw, f.job), entries[0].text);
+  assert.doesNotMatch(JSON.stringify(entries), /fence_canary|secret-canary|```/);
+  const old = { text: historical, stage: "changed", evidence: [entries[0].id] };
+  const fresh = { text: current, stage: "changed", evidence: [entries[0].id] };
+  assert.equal(hasProjectEvidence(entries), true);
+  assert.deepEqual(projectFacts([old, fresh], entries), [fresh]);
 });
 
 test("wrapped credentials never reach project entries while independent sentences survive", t => {

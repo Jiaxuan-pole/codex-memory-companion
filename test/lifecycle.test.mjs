@@ -6,6 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fixture, local } from "../qa/fixture.mjs";
 import { startBridge } from "../plugins/memory-companion/dist/bridge.js";
+import { advisorGuidance, recallGuidance } from "../plugins/memory-companion/dist/delivery.js";
 import { reportedBreach } from "../plugins/memory-companion/dist/agreements.js";
 import { runCommand } from "../plugins/memory-companion/dist/commands.js";
 import { projectId } from "../plugins/memory-companion/dist/project.js";
@@ -79,17 +80,58 @@ test("PostCompact restores real references on an unrelated turn, not repeated, s
   assert.deepEqual(prompt("b", "continue", "继续"), {});
   assert.deepEqual(hook("Stop", "a", { cwd: elsewhere }), {});
   const delivered = prompt("a", "more", "继续");
-  assert.match(delivered.systemMessage, /blueberry_limit = 731/);
+  assert.equal(delivered.systemMessage, undefined);
   assert.match(delivered.hookSpecificOutput.additionalContext, /blueberry_limit = 731/);
+  assert.ok(delivered.hookSpecificOutput.additionalContext.includes(recallGuidance));
+  assert.ok(!delivered.hookSpecificOutput.additionalContext.includes(advisorGuidance));
   assert.doesNotMatch(JSON.stringify(delivered), /obsolete|archive_limit/);
   assert.equal(store.traces().filter(t => t.action === "recalled").length, 1);
   assert.deepEqual(prompt("a", "again", "继续"), {});
   hook("PostCompact", "a");
-  assert.match(hook("SessionStart", "a", { source: "compact" }).systemMessage, /731/);
+  const restored = hook("SessionStart", "a", { source: "compact" });
+  assert.equal(restored.systemMessage, undefined);
+  assert.match(restored.hookSpecificOutput.additionalContext, /731/);
+  assert.ok(restored.hookSpecificOutput.additionalContext.includes(recallGuidance));
+  assert.ok(!restored.hookSpecificOutput.additionalContext.includes(advisorGuidance));
   assert.deepEqual(prompt("a", "later", "继续"), {});
   hook("PostCompact", "a");
   hook("SessionStart", "a", { source: "clear" });
   assert.deepEqual(prompt("a", "new", "继续"), {});
+});
+
+test("startup and offline lexical recall remain attributed records without advisor credit", t => {
+  const { store, hook, prompt, elsewhere } = project(t);
+  const rule = store.save({ text: "发布前先备份", kind: "rule", scope: "project" }, "manual");
+  const note = store.save({ text: "berry_limit = 731", kind: "fact", scope: "project" }, "manual");
+  const startup = hook("SessionStart", "startup");
+  assert.ok(advisorGuidance.length > 0);
+  assert.equal(startup.systemMessage, undefined);
+  assert.ok(startup.hookSpecificOutput.additionalContext.includes(rule.id));
+  assert.ok(startup.hookSpecificOutput.additionalContext.includes(recallGuidance));
+  assert.ok(!startup.hookSpecificOutput.additionalContext.includes(advisorGuidance));
+  const recalled = prompt("lookup", "query", "berry_limit 是多少？");
+  assert.equal(recalled.systemMessage, undefined);
+  assert.ok(recalled.hookSpecificOutput.additionalContext.includes(note.id));
+  assert.ok(recalled.hookSpecificOutput.additionalContext.includes(note.text));
+  assert.ok(recalled.hookSpecificOutput.additionalContext.includes(recallGuidance));
+  assert.ok(!recalled.hookSpecificOutput.additionalContext.includes(advisorGuidance));
+  assert.deepEqual(prompt("lookup", "unrelated", "界面用什么字体？"), {});
+  assert.deepEqual(hook("UserPromptSubmit", "foreign", { cwd: elsewhere, turn_id: "foreign", prompt: "berry_limit 是多少？" }), {});
+});
+
+test("a save receipt survives alongside restored records without advisor credit", t => {
+  const { store, hook, prompt } = project(t);
+  prompt("a", "one", "记住：blueberry_limit = 731");
+  hook("Stop", "a");
+  hook("PostCompact", "a");
+  const mixed = prompt("a", "two", "记住：queue_limit = 12");
+  assert.match(mixed.systemMessage, /已保存.*queue_limit = 12/);
+  assert.doesNotMatch(mixed.systemMessage, /blueberry_limit/);
+  assert.match(mixed.hookSpecificOutput.additionalContext, /blueberry_limit = 731/);
+  assert.match(mixed.hookSpecificOutput.additionalContext, /Saved project/);
+  assert.ok(mixed.hookSpecificOutput.additionalContext.includes(recallGuidance));
+  assert.ok(!mixed.hookSpecificOutput.additionalContext.includes(advisorGuidance));
+  assert.equal(store.list().length, 2);
 });
 
 test("a redelivered source cannot reverse a named correction or bring back a forgotten fact", t => {
@@ -114,7 +156,7 @@ test("explicit correction never contacts a third-party selector; an actual quest
     let body = "";
     for await (const part of req) body += part;
     requests.push(body);
-    res.end(JSON.stringify({ choices: [{ message: { content: "NONE" } }] }));
+    res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ id: store.list()[0].id }) } }] }));
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -123,9 +165,12 @@ test("explicit correction never contacts a third-party selector; an actual quest
     const env = { ...f.env, COMPANION_MODEL: "synthetic", COMPANION_MODEL_URL: `http://127.0.0.1:${server.address().port}` };
     delete env.COMPANION_ADVISOR;
     const child = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", join(local, "dist/hook.js")],
-      { env, cwd: f.cwd, stdio: ["pipe", "ignore", "inherit"], timeout: 5000 });
+      { env, cwd: f.cwd, stdio: ["pipe", "pipe", "inherit"], timeout: 5000 });
+    let output = "";
+    child.stdout.setEncoding("utf8").on("data", chunk => { output += chunk; });
     child.stdin.end(JSON.stringify({ cwd: f.cwd, session_id: turn_id, turn_id, prompt, hook_event_name: "UserPromptSubmit" }));
     assert.equal((await once(child, "close"))[0], 0);
+    return output ? JSON.parse(output) : {};
   }
   await submit("b", "更正：worker_limit = 92");
   assert.equal(store.list()[0].text, "worker_limit = 92");
@@ -135,9 +180,13 @@ test("explicit correction never contacts a third-party selector; an actual quest
   await submit("long", "worker_limit " + "项目工作过程".repeat(90));
   await submit("secret", "记个东西 worker_limit 的 API token abcdef123456");
   assert.equal(requests.length, 0);
-  await submit("c", "worker_limit?");
+  const recalled = await submit("c", "worker_limit?");
   assert.equal(requests.length, 1);
   assert.doesNotMatch(requests[0], /更正|\"events\"|\"evidence\"/);
+  assert.equal(recalled.systemMessage, undefined);
+  assert.ok(recalled.hookSpecificOutput.additionalContext.includes(store.list()[0].id));
+  assert.ok(recalled.hookSpecificOutput.additionalContext.includes(recallGuidance));
+  assert.ok(!recalled.hookSpecificOutput.additionalContext.includes(advisorGuidance));
 });
 
 test("a correction in the first post-compact prompt wins before the old note can surface", t => {
@@ -183,7 +232,10 @@ test("an incomplete hook does not consume a real turn; separate compact starts h
   assert.equal(store.list().length, 1);
   for (let i = 0; i < 2; i++) {
     hook("PostCompact", "a");
-    assert.match(hook("SessionStart", "a", { source: "compact" }).systemMessage, /blue_limit/);
+    const restored = hook("SessionStart", "a", { source: "compact" });
+    assert.equal(restored.systemMessage, undefined);
+    assert.match(restored.hookSpecificOutput.additionalContext, /blue_limit/);
+    assert.ok(!restored.hookSpecificOutput.additionalContext.includes(advisorGuidance));
   }
   assert.equal(new Set(store.traces().filter(t => t.action === "recalled").map(t => t.event)).size, 2);
 });

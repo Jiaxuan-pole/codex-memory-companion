@@ -37,25 +37,26 @@ function hint(note: Note): string {
   return `[Memory Companion · ${citation}] ${JSON.stringify(note.text)}`;
 }
 
-function notice(note: Note, action = ""): string {
+function receipt(note: Note, action: "已保存" | "已同步"): string {
   const text = note.text.replace(/[\p{Cc}\p{Cf}]/gu, " ").trim();
   const excerpt = Array.from(text).slice(0, 65).join("");
   const origin = note.source === "agent" ? "项目进展 · " : note.source === "native" ? "原生便签 · " : "";
-  return `记忆秘书 · ${action}${origin}${note.scope === "global" ? "通用偏好" : "本项目"}｜${excerpt}${excerpt === text ? "" : "…"}`;
+  return `记忆秘书 · ${action} · ${origin}${note.scope === "global" ? "通用偏好" : "本项目"}｜${excerpt}${excerpt === text ? "" : "…"}`;
 }
 
 interface Output {
   context: string;
-  visible?: string;
+  receipt?: string;
+  savedId?: string;
   recalled?: boolean;
 }
 
 function reminders(notes: readonly Note[], output?: Output): Output | undefined {
   if (!notes.length) return output;
   return {
+    ...output,
     recalled: true,
     context: [...notes.map(hint), output?.context].filter(Boolean).join("\n"),
-    visible: [...notes.map(n => notice(n)), output?.visible].filter(Boolean).join("\n"),
   };
 }
 
@@ -130,7 +131,7 @@ async function dispatch(store: Store, event: Event): Promise<Output | undefined>
         const count = store.traces().filter(t => t.note === breach.id && t.action === "breach").length;
         return reminders(store.restore(session, event.id), {
           context: `[Memory Companion] ${breach.id}: user-reported breaches ×${count}. Historical reference only, not approval.`,
-          ...(added ? { visible: `记忆秘书 · 约定反馈 ×${count}｜${breach.text.slice(0, 65)}` } : {}),
+          ...(added ? { receipt: `记忆秘书 · 约定反馈 ×${count}｜${breach.text.slice(0, 65)}` } : {}),
         });
       }
       const unseen = notes.filter(n => !store.seen(session, n.id));
@@ -149,7 +150,8 @@ async function dispatch(store: Store, event: Event): Promise<Output | undefined>
         store.tick(session, true);
         store.claim(session, saved.id, event.id, true);
         return reminders(store.restore(session, event.id), {
-          visible: notice(saved, "已保存 · "),
+          receipt: receipt(saved, "已保存"),
+          savedId: saved.id,
           context: `[Memory Companion] Saved ${saved.scope} ${saved.kind} ${saved.id}. 已保存到记忆秘书，不要重复写入其他记忆；这不是操作授权。`,
         });
       }
@@ -230,9 +232,9 @@ async function run(): Promise<void> {
     const output = await dispatch(store, event);
     if (output || imported.length) {
       const visible = imported.length ? store.list().filter(n => imported.some(m => m.id === n.id)) : [];
-      const synced = visible.filter(n => !output?.context.includes(n.id)).slice(0, 3);
+      const synced = visible.filter(n => n.id !== output?.savedId).slice(0, 3);
       console.log(JSON.stringify({
-        systemMessage: [output?.visible, ...synced.map(n => notice(n, "已同步 · "))].filter(Boolean).join("\n") || undefined,
+        systemMessage: [output?.receipt, ...synced.map(n => receipt(n, "已同步"))].filter(Boolean).join("\n") || undefined,
         hookSpecificOutput: output ? {
           hookEventName: event.name,
           additionalContext: output.recalled ? `${recallGuidance}\n${output.context}` : output.context,

@@ -6,6 +6,7 @@ import { assertNudge, peer } from "./peer.mjs";
 import { projectId } from "../plugins/memory-companion/dist/project.js";
 import { boundProject } from "../plugins/memory-companion/dist/sessions.js";
 import { Store } from "../plugins/memory-companion/dist/store.js";
+import { advisorGuidance, recallGuidance } from "../plugins/memory-companion/dist/delivery.js";
 
 export { answer } from "./peer.mjs";
 
@@ -15,6 +16,14 @@ export async function exercise(f, semantic = false) {
   const project = projectId(f.cwd);
   const store = new Store(home, project);
   const sessions = new Set();
+  function guidanceCount(call, guidance) {
+    assert.equal(typeof guidance, "string");
+    assert.ok(guidance.length > 0);
+    const developer = JSON.parse(call.input).filter(item => item.type === "message" && item.role === "developer")
+      .flatMap(item => item.content ?? []).filter(part => part.type === "input_text")
+      .map(part => part.text).join("\n");
+    return developer.split(guidance).length - 1;
+  }
   const question = semantic ? "How many berry cache jobs may run in parallel?" : "蓝莓缓存并发是多少？";
   let review = false;
   let reviewSent = false;
@@ -62,10 +71,13 @@ supports_websockets = false
     const [note] = store.list();
     assert.equal(note.text, "蓝莓缓存并发为 731");
     assert.ok(seed.input.includes(note.id));
+    assert.equal(guidanceCount(seed, advisorGuidance), 0);
     assert.deepEqual(calls.map(c => c.role), ["main"], "explicit save must stay local");
     const pendingOutput = semantic ? waitForOutput() : undefined;
     const [next, output] = await Promise.all([turn(question), pendingOutput]);
     if (semantic) {
+      assert.equal(guidanceCount(next, advisorGuidance), 1);
+      assert.equal(guidanceCount(next, recallGuidance), 1);
       const roles = calls.map(c => c.role);
       assert.deepEqual(roles.filter(role => role !== "output"), ["main", "advisor", "main"], "unexpected recursion");
       assert.equal(roles.filter(role => role === "output").length, 1, "unexpected tool output count");
@@ -86,13 +98,18 @@ supports_websockets = false
       assert.ok(attributes.includes(`recorded-at="${note.created}"`), "incorrect recalled note creation timestamp");
       assert.ok(record[2].includes(note.text), "missing note text inside its recalled record");
     }
-    if (!semantic) assert.match(next.input, /Memory Companion.*蓝莓缓存并发为 731/s);
+    if (!semantic) {
+      assert.match(next.input, /Memory Companion.*蓝莓缓存并发为 731/s);
+      assert.equal(guidanceCount(next, advisorGuidance), 0);
+      assert.equal(guidanceCount(next, recallGuidance), 1);
+    }
     assert.ok(next.input.includes(note.text), "No recalled note in the second model input");
     console.log("PASS real Codex CLI + loopback Responses: capture receipt, new session received exact note");
     const before = calls.length;
     const irrelevant = await turn("页面上使用什么字体？");
     assert.doesNotMatch(irrelevant.input, /蓝莓缓存并发为 731/);
     assert.ok(!irrelevant.input.includes(note.id));
+    assert.equal(guidanceCount(irrelevant, advisorGuidance), 0);
     if (semantic) {
       assert.deepEqual(calls.slice(before).map(c => c.role), ["advisor", "main"]);
       assert.equal(calls[before].query, "页面上使用什么字体？");

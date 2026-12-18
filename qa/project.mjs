@@ -11,6 +11,7 @@ import { eventSessionKey } from "../plugins/memory-companion/dist/events.js";
 import { projectId } from "../plugins/memory-companion/dist/project.js";
 import { boundProject } from "../plugins/memory-companion/dist/sessions.js";
 import { Store } from "../plugins/memory-companion/dist/store.js";
+import { advisorGuidance, recallGuidance } from "../plugins/memory-companion/dist/delivery.js";
 
 const request = "视频导出队列正在调整并发配置";
 const question = "视频导出并发上限是多少？";
@@ -116,6 +117,13 @@ supports_websockets = false
 `);
     await f.install();
     const first = await turn(f.cwd, request);
+    assert.ok(advisorGuidance.length > 0);
+    const developer = main => JSON.parse(main.input)
+      .filter(item => item.type === "message" && item.role === "developer")
+      .flatMap(item => item.content ?? []).filter(part => part.type === "input_text")
+      .map(part => part.text).join("\n");
+    const guidanceCount = main => developer(main).split(advisorGuidance).length - 1;
+    assert.equal(guidanceCount(first.main), 0);
     assert.ok(!first.main.input.includes(changed) && !first.main.input.includes(verified));
     const capture = first.batch.find(c => c.role === "fact");
     assertFact(capture, request);
@@ -165,9 +173,12 @@ supports_websockets = false
     assert.notEqual(ask.thread, capture.thread);
     assert.ok(!calls.some(c => c.role === "project" && c.thread === ask.thread));
     const context = JSON.parse(next.main.input).flatMap(item => item.content ?? []).map(p => p.text).join("\n");
+    assert.equal(guidanceCount(next.main), 1);
+    assert.ok(developer(next.main).includes(recallGuidance));
     assert.ok(context.includes(`source="[[project/${note.id}.md]]" origin="agent"`) && context.includes(note.text),
       `${mode}: missing cited project progress in the next real main request`);
     const other = await turn(f.other, question);
+    assert.equal(guidanceCount(other.main), 0);
     assert.ok(other.batch.every(c => notes.every(row => !c.raw.includes(row.id) && !c.raw.includes(row.text))));
     assert.ok(other.batch.every(c => !c.raw.includes(changed) && !c.raw.includes(verified)));
     const foreign = new Store(home, projectId(f.other));

@@ -8,6 +8,7 @@ import { assertFact, assertNudge, peer } from "./peer.mjs";
 import { fixture } from "./fixture.mjs";
 import { projectId } from "../plugins/memory-companion/dist/project.js";
 import { Store } from "../plugins/memory-companion/dist/store.js";
+import { advisorGuidance, recallGuidance } from "../plugins/memory-companion/dist/delivery.js";
 
 const f = fixture();
 delete f.env.COMPANION_ADVISOR;
@@ -75,8 +76,11 @@ supports_websockets = false
   sources.set(question, note);
   const firstOutput = waitForOutput();
   const [a, recalledOutput] = await Promise.all([submit(question, "second"), firstOutput]);
-  assert.match(a.systemMessage, /记忆秘书 · 本项目｜并发上限为七个/);
+  assert.equal(a.systemMessage, undefined);
   assert.match(a.hookSpecificOutput.additionalContext, /并发上限为七个/);
+  assert.ok(advisorGuidance.length > 0);
+  assert.equal(a.hookSpecificOutput.additionalContext.split(advisorGuidance).length - 1, 1);
+  assert.ok(a.hookSpecificOutput.additionalContext.includes(recallGuidance));
   assert.ok(a.hookSpecificOutput.additionalContext.includes(`project/${note.id}.md`));
   assertNudge([observed[0], recalledOutput], question, note);
   assert.match(observed[0].xml, /^<kibitzer-seed /);
@@ -100,10 +104,11 @@ supports_websockets = false
   assert.deepEqual(nextEvents.map(e => e.kind), ["user", "user"]);
   assert.ok(!nextEvents.some(e => e.id === firstEvents[0].id));
   assert.doesNotMatch(JSON.stringify([...firstEvents, ...nextEvents]), /How many|我习惯/);
-  console.log("PASS installed hooks: one visible recall, independent fact extraction and redacted activity");
+  console.log("PASS installed hooks: cited recall, independent fact extraction and redacted activity");
   const beforeOther = observed.length;
   const b = await invoke(plugin, f.other, "third", "SessionStart");
-  assert.match(b.systemMessage, /记忆秘书 · 通用偏好｜我习惯回答先说结论/);
+  assert.equal(b.systemMessage, undefined);
+  assert.ok(!b.hookSpecificOutput.additionalContext.includes(advisorGuidance));
   assert.doesNotMatch(JSON.stringify(b), /七个/);
   const other = await submit("记住：导出记录保留两天", "fourth", f.other);
   assert.match(other.systemMessage, /已保存 · 本项目｜导出记录保留两天/);
@@ -175,6 +180,8 @@ supports_websockets = false
   const [toolHook, toolOutput] = await Promise.all([event({ exit_code: 1 }), pendingOutput]);
   assert.ok(toolHook.hookSpecificOutput.additionalContext.includes(`project/${setting.id}.md`));
   assert.ok(toolHook.hookSpecificOutput.additionalContext.includes(setting.text));
+  assert.equal(toolHook.systemMessage, undefined);
+  assert.equal(toolHook.hookSpecificOutput.additionalContext.split(advisorGuidance).length - 1, 1);
   assert.deepEqual(store.activities("tools"), settled);
   assert.deepEqual(observed.slice(before).map(c => c.role), ["advisor", "advisor", "output"]);
   const wake = observed[before + 1];

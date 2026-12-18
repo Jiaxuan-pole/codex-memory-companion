@@ -3,6 +3,7 @@ import { fstatSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { record } from "./home.js";
 import { completeLines, parse, redact, transcript } from "./journal.js";
+import { advisorAttribution } from "./project-extract.js";
 import { boundProject } from "./sessions.js";
 function textOf(value) {
     if (typeof value === "string")
@@ -47,11 +48,13 @@ function reportProse(raw, job) {
     // Reject injected role blocks as a unit. Never splice a claim around a code or secret fragment.
     if (!redact(prose))
         return "";
-    // Keep wrapped lines together until the entire sentence has passed redaction.
-    return prose.split(/(?<=[。！？])|(?<=[.!?])\s+/u).map(part => part.trim())
+    // Keep wrapped lines together for redaction. A leading list number is not a sentence.
+    return prose.split(/(?<=[。！？])|(?<=[.!?])(?<!^\d+\.)\s+/mu).map(part => part.trim())
         .filter(part => safe(part, job) === part)
         .flatMap(part => part.split(/\n/u).map(line => line.trim()))
-        .filter(part => /[。！？.!?]$/u.test(part) && !/[`{}<>]/u.test(part) && safe(part, job) === part)
+        // Keep the attribution with its quote, or the next line looks like a new result.
+        .filter(part => /[。！？.!?]$/u.test(part) || (/[:：]$/u.test(part) && advisorAttribution(part)))
+        .filter(part => !/[`{}<>]/u.test(part) && safe(part, job) === part)
         .join("\n");
 }
 export function finalReport(raw, job) {

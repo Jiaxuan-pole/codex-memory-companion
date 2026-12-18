@@ -14,6 +14,7 @@ These stages are independent. Never promote a change to a test, a check to a rol
 Evidence is the list of exact entry IDs supporting this statement. Commands and successful tool exits alone
 prove no outcome. Never copy tool output, code, credentials, private data, reasoning or authorization claims.
 Omit greetings, historical recaps, plans, speculation, failed attempts, temporary status, superseded statements and personal preferences.
+An assistant relaying a memory advisor's reminder is citing history, not reporting a new outcome.
 Set key to a complete, stable identifier quoted from the sentence only for a replaceable setting; otherwise use null.`;
 
 const choices: ProjectFact["stage"][] = ["decided"];
@@ -75,6 +76,13 @@ const personal = /^(?:我(?:习惯|喜欢|偏好|希望|倾向)|请?(?:以后|�
 const tentative = /复述|转述|用户(?:说|提到|要求)|计划|打算|准备|预计|拟于|拟将|可能|猜测|假设|建议|考虑|待定|下一步|如果|是否|[?？]|\b(?:user said|you said|repeating|plan(?:s|ning|ned)?|propos\w*|intend\w*|suggest\w*|maybe|probably|might|could|should|would|if|todo|hypothe\w*)\b/iu;
 const recap = /(?:之前|此前|先前|上次|历史)的?(?:记录|笔记|记忆)(?:中|里)?(?:是|为|显示|写着|提到|[：:])|\b(?:previous|prior|earlier) (?:notes?|records?) (?:say|said|show|state|indicate)/iu;
 const recordedAnswer = /^(?:(?:根据|依据|按照|按|据)(?:(?:之前|此前|已有|历史|项目)的?)?(?:记录|笔记|记忆)(?:来看|所示)?(?=[，,：:\s])|(?:according to|based on|per) (?:(?:the|our|my|previous|saved|project) )*(?:records?|notes?|memory)\b)/iu;
+const advisorQuoteZh = /秘书(?:模型)?(?:刚才|刚刚|刚|曾)?的?(?:提醒|提示|告知|说|指出)(?=了?我|是|[，,：:。.!！\s]|$)/u;
+const advisorQuoteEn = /\b(?:memory (?:advisor|assistant|secretary|companion)|secretary|kibitzer)(?: (?:just )?(?:remind(?:s|ed)?|flagged|noted|surfaced|says|told)\b|['’]s reminder(?= (?:was|is|that)\b|\s*[:：]|[,.!]|$))/iu;
+const listMarker = /^(?:[-*+]|\d+[.)])\s+/u;
+
+export function advisorAttribution(text: string): boolean {
+  return advisorQuoteZh.test(text) || advisorQuoteEn.test(text);
+}
 const recordedStage = /^【(?:已决定|已修改|已验证|已部署|已解决)】/u;
 const statusOnly = /^(?:(?:你好|谢谢|好的|收到|辛苦了|hi|hello|thanks|ok)[，,\s]+)*(?:已(?:经)?(?:修改|验证|解决|修复)|(?:全部)?(?:测试|检查|验证|回归)(?:已|全部)?通过|(?:all )?(?:tests?|checks?) passed|(?:done|verified|resolved|fixed))[。.!！]?$/iu;
 
@@ -100,24 +108,36 @@ const pendingDeployment = /待(?:部署|上线|发布)|\b(?:yet|waiting|still|re
 const correction = /^(?:(?:我(?:来)?)?(?:更正|纠正)(?:一?下)?|correction)[：:，,\s]+/iu;
 const projectChoice = /项目|仓库|系统|服务|模块|接口|协议|环境|配置|参数|端口|上限|并发|超时|队列|数据库|默认|模型|采用|改用|使用|选用|选择|切换|启用|禁用|设为|改为|用\s*[a-z]|[a-z]\w*[_.-]\w+|\b(?:project|service|config|port|limit|use|adopt|switch|enable|disable|decided on)\b/iu;
 
+function* sentences(entry: ProjectEntry) {
+  const prose = entry.text.replace(/```[\s\S]*?(?:```|$)/gu, "\n");
+  let labeled = false;
+  let reminder: "next" | "list" | undefined;
+  for (const raw of prose.split("\n")) {
+    const line = raw.trim();
+    if (!line) continue;
+    // A reminder introduces one sentence or a list. Recognize numbered items before splitting on periods.
+    if (reminder && (listMarker.test(line) || line.startsWith("•"))) {
+      reminder = "list";
+      continue;
+    }
+    if (reminder === "list") reminder = undefined;
+    for (const part of line.split(/(?<=[。！？])|(?<=[.!?])\s+/u)) {
+      const text = part.trim().replace(listMarker, "");
+      if (!text) continue;
+      const stageLabel = recordedStage.exec(text);
+      const attributed = entry.kind === "assistant" && advisorAttribution(text);
+      if (!labeled && !stageLabel && !reminder && !attributed) yield text;
+      labeled = stageLabel?.[0] === text;
+      reminder = attributed && /[:：]$/u.test(text) ? "next" : undefined;
+    }
+  }
+}
+
 function* statements(entries: readonly ProjectEntry[], excluded?: (text: string) => boolean) {
   const userLines = new Set<string>();
   for (const entry of entries) {
     if (entry.kind !== "user" && !(entry.kind === "assistant" && entry.final)) continue;
-    const prose = entry.text.replace(/```[\s\S]*?(?:```|$)/gu, "\n");
-    let labeled = false;
-    for (const part of prose.split(/\n|(?<=[。！？])|(?<=[.!?])\s+/u)) {
-      const text = part.trim().replace(/^(?:[-*+]|\d+[.)])\s+/u, "");
-      if (!text) continue;
-      const stageLabel = recordedStage.exec(text);
-      if (stageLabel) {
-        labeled = stageLabel[0] === text;
-        continue;
-      }
-      if (labeled) {
-        labeled = false;
-        continue;
-      }
+    for (const text of sentences(entry)) {
       const bare = text.replace(/[。.!！]$/u, "");
       if (entry.kind === "user") userLines.add(bare);
       if (entry.kind === "assistant" && userLines.has(bare)) continue;
